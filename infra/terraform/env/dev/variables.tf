@@ -428,3 +428,21 @@ variable "listener_rules" {
     host               = string
   }))
 }
+
+
+### WAF
+variable "managed_rule_groups" {
+  description = "List of WAF rules to apply"
+  type = map(object({
+    priority    = number
+    vendor_name = string
+  }))
+}
+
+
+variable "waf_cloudwatch_logs" {
+  description = "Configuration for WAF CloudWatch logs"
+  type = object({
+    log_retention_days = number
+  })
+}

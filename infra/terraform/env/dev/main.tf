@@ -104,3 +104,14 @@ module "alb" {
   listener_rules           = var.listener_rules
   test_listener            = var.test_listener
 }
+
+module "waf" {
+  source              = "../../modules/waf"
+  project_settings    = var.project_settings
+  managed_rule_groups = var.managed_rule_groups
+  alb_arn             = module.alb.alb_arn
+  waf_cloudwatch_logs = {
+    log_retention_days = var.waf_cloudwatch_logs.log_retention_days
+    log_group_kms_arn  = module.security.keys_arns["cloudwatch_logs"]
+  }
+}
