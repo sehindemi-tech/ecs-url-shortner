@@ -46,5 +46,7 @@ No modules.
 
 ## Outputs
 
-No outputs.
+| Name | Description |
+|------|-------------|
+| <a name="output_rds_secrets_arn"></a> [rds\_secrets\_arn](#output\_rds\_secrets\_arn) | The ARN of the RDS secrets in Secrets Manager |
 <!-- END_TF_DOCS -->

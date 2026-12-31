@@ -115,3 +115,195 @@ module "waf" {
     log_group_kms_arn  = module.security.keys_arns["cloudwatch_logs"]
   }
 }
+
+module "ecs" {
+  source           = "../../modules/ecs"
+  project_settings = var.project_settings
+  cluster_settings = var.cluster_settings
+  execution_roles = {
+    api = {
+      ecr_repository_arn = data.aws_ecr_repository.this["api"].arn
+      log_group_arn      = module.monitoring.cloudwatch_log_group_arns["front_end"]
+      secret_arn         = [module.rds.rds_secrets_arn, module.elasticache.redis_url_secret_arn]
+      secrets_kms_arn    = module.security.keys_arns["secrets_manager"]
+    }
+
+    dashboard = {
+      ecr_repository_arn = data.aws_ecr_repository.this["dashboard"].arn
+      log_group_arn      = module.monitoring.cloudwatch_log_group_arns["dashboard"]
+      secret_arn         = [module.rds.rds_secrets_arn]
+      secrets_kms_arn    = module.security.keys_arns["secrets_manager"]
+    }
+
+    worker = {
+      ecr_repository_arn = data.aws_ecr_repository.this["worker"].arn
+      log_group_arn      = module.monitoring.cloudwatch_log_group_arns["worker"]
+      secret_arn         = [module.rds.rds_secrets_arn]
+      secrets_kms_arn    = module.security.keys_arns["secrets_manager"]
+    }
+  }
+
+  task_roles = {
+    api = {
+      sqs_actions   = ["sqs:SendMessage"]
+      sqs_queue_arn = module.sqs.sqs_queue_arn
+      kms_actions   = ["kms:GenerateDataKey", "kms:Decrypt"]
+      sqs_kms_arn   = module.security.keys_arns["sqs"]
+    }
+
+    worker = {
+      sqs_actions   = ["sqs:ReceiveMessage", "sqs:DeleteMessage", "sqs:GetQueueAttributes"]
+      sqs_queue_arn = module.sqs.sqs_queue_arn
+      kms_actions   = ["kms:Decrypt"]
+      sqs_kms_arn   = module.security.keys_arns["sqs"]
+    }
+  }
+
+  task_definitions = {
+    api = {
+      cpu                      = "256"
+      memory                   = "512"
+      network_mode             = "awsvpc"
+      requires_compatibilities = ["FARGATE"]
+      container_port           = 8080
+      image_repository_url     = data.aws_ecr_repository.this["api"].repository_url
+      image_tag                = data.aws_ssm_parameter.this["api"].insecure_value
+      log_group_name           = module.monitoring.cloudwatch_log_group_names["front_end"]
+      environment_variables = {
+        SQS_QUEUE_URL = module.sqs.sqs_queue_url
+        BASE_URL      = "https://${var.listener_rules["api"].host}"
+      }
+      secrets = {
+        DATABASE_URL = "${module.rds.rds_secrets_arn}:DATABASE_URL::"
+        REDIS_URL    = "${module.elasticache.redis_url_secret_arn}:REDIS_URL::"
+      }
+    }
+
+    worker = {
+      cpu                      = "256"
+      memory                   = "512"
+      network_mode             = "awsvpc"
+      requires_compatibilities = ["FARGATE"]
+      image_repository_url     = data.aws_ecr_repository.this["worker"].repository_url
+      image_tag                = data.aws_ssm_parameter.this["worker"].insecure_value
+      log_group_name           = module.monitoring.cloudwatch_log_group_names["worker"]
+      environment_variables = {
+        SQS_QUEUE_URL = module.sqs.sqs_queue_url
+      }
+      secrets = {
+        DATABASE_URL = "${module.rds.rds_secrets_arn}:DATABASE_URL::"
+      }
+    }
+
+    dashboard = {
+      cpu                      = "256"
+      memory                   = "512"
+      network_mode             = "awsvpc"
+      requires_compatibilities = ["FARGATE"]
+      container_port           = 8081
+      image_repository_url     = data.aws_ecr_repository.this["dashboard"].repository_url
+      image_tag                = data.aws_ssm_parameter.this["dashboard"].insecure_value
+      log_group_name           = module.monitoring.cloudwatch_log_group_names["dashboard"]
+      environment_variables = {
+        PORT              = "8081"
+        CORS_ALLOW_ORIGIN = "https://${var.listener_rules["api"].host}"
+      }
+      secrets = {
+        DATABASE_URL = "${module.rds.rds_secrets_arn}:DATABASE_URL::"
+      }
+    }
+  }
+
+  load_balanced_services = {
+    api = {
+      desired_count                     = 2
+      health_check_grace_period_seconds = 60
+      launch_type                       = "FARGATE"
+      availability_zone_rebalancing     = "ENABLED"
+
+      deployment_controller = {
+        type = "ECS"
+      }
+
+      deployment_configuration = {
+        strategy             = "LINEAR"
+        bake_time_in_minutes = 5
+
+        linear_configuration = {
+          step_percent              = 10
+          step_bake_time_in_minutes = 1
+        }
+      }
+
+      load_balancer = {
+        target_group_arn = module.alb.alb_target_group_arns[var.listener_rules["api"].blue_target_group]
+        container_name   = "api"
+        container_port   = 8080
+        advanced_configuration = {
+          alternate_target_group_arn = module.alb.alb_target_group_arns[var.listener_rules["api"].green_target_group]
+          production_listener_rule   = module.alb.prod_listener_rule_arns["api"]
+          test_listener_rule         = module.alb.test_listener_rule_arns["api"]
+        }
+      }
+
+      network_configuration = {
+        private_subnets    = module.networking.private_subnet_ids
+        security_group_ids = [module.security.security_group_ids["front_end"]]
+        assign_public_ip   = false
+      }
+    }
+
+    dashboard = {
+      desired_count                     = 2
+      health_check_grace_period_seconds = 60
+      launch_type                       = "FARGATE"
+      availability_zone_rebalancing     = "ENABLED"
+
+      deployment_controller = {
+        type = "ECS"
+      }
+
+      deployment_configuration = {
+        strategy             = "LINEAR"
+        bake_time_in_minutes = 5
+
+        linear_configuration = {
+          step_percent              = 10
+          step_bake_time_in_minutes = 1
+        }
+      }
+
+      load_balancer = {
+        target_group_arn = module.alb.alb_target_group_arns[var.listener_rules["dashboard"].blue_target_group]
+        container_name   = "dashboard"
+        container_port   = 8081
+        advanced_configuration = {
+          alternate_target_group_arn = module.alb.alb_target_group_arns[var.listener_rules["dashboard"].green_target_group]
+          production_listener_rule   = module.alb.prod_listener_rule_arns["dashboard"]
+          test_listener_rule         = module.alb.test_listener_rule_arns["dashboard"]
+        }
+      }
+
+      network_configuration = {
+        private_subnets    = module.networking.private_subnet_ids
+        security_group_ids = [module.security.security_group_ids["dashboard"]]
+        assign_public_ip   = false
+      }
+    }
+  }
+
+  ecs_worker_service = {
+    desired_count                      = var.ecs_worker_service.desired_count
+    launch_type                        = var.ecs_worker_service.launch_type
+    deployment_minimum_healthy_percent = var.ecs_worker_service.deployment_minimum_healthy_percent
+    deployment_maximum_percent         = var.ecs_worker_service.deployment_maximum_percent
+    deployment_circuit_breaker = {
+      enable   = var.ecs_worker_service.deployment_circuit_breaker.enable
+      rollback = var.ecs_worker_service.deployment_circuit_breaker.rollback
+    }
+    network_configuration = {
+      private_subnets    = module.networking.private_subnet_ids
+      security_group_ids = [module.security.security_group_ids["worker"]]
+    }
+  }
+}

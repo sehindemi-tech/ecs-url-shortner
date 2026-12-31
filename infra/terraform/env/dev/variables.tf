@@ -90,8 +90,6 @@ variable "kms_keys" {
     allow_secrets_manage    = optional(bool, false)
     allow_rds_use           = optional(bool, false)
     allow_redis_use         = optional(bool, false)
-    allow_sqs_producer_arns = optional(list(string), [])
-    allow_sqs_consumer_arns = optional(list(string), [])
   }))
 }
 
@@ -444,5 +442,44 @@ variable "waf_cloudwatch_logs" {
   description = "Configuration for WAF CloudWatch logs"
   type = object({
     log_retention_days = number
+  })
+}
+
+
+# ## ECS Cluster
+variable "cluster_settings" {
+  description = "Settings for the ECS cluster"
+
+  type = object({
+    name = string
+  })
+}
+
+variable "ecr_repositories" {
+  description = "ECR repositories keyed by service name."
+  type = map(object({
+    name = string
+  }))
+}
+
+variable "image_tag_parameters" {
+  description = "Image tag parameters keyed by name."
+  type = map(object({
+    name = string
+  }))
+}
+
+
+variable "ecs_worker_service" {
+  description = "Configuration for the ECS worker service"
+  type = object({
+    desired_count                      = number
+    launch_type                        = string
+    deployment_minimum_healthy_percent = number
+    deployment_maximum_percent         = number
+    deployment_circuit_breaker = object({
+      enable   = bool
+      rollback = bool
+    })
   })
 }

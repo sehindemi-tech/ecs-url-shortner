@@ -28,6 +28,7 @@ variable "alb_arn" {
 
 variable "waf_cloudwatch_logs" {
   description = "Configuration for WAF CloudWatch logs"
+
   type = object({
     log_retention_days = number
     log_group_kms_arn  = string

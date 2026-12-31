@@ -1,6 +1,7 @@
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import RedirectResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, HttpUrl, TypeAdapter, ValidationError, field_validator
 import os
 import hashlib
 import time
@@ -9,6 +10,32 @@ from .events import publish_click_event
 
 app = FastAPI()
 
+_http_url = TypeAdapter(HttpUrl)
+
+
+class ShortenRequest(BaseModel):
+    url: str
+
+    @field_validator("url", mode="before")
+    @classmethod
+    def normalise_url(cls, value):
+        if not isinstance(value, str):
+            raise ValueError("url must be a string")
+        value = value.strip()
+        # A bare domain is indistinguishable from a relative path to a browser,
+        # so the scheme is added here, before the short code is derived.
+        if "://" not in value:
+            value = f"https://{value}"
+        try:
+            parsed = _http_url.validate_python(value)
+        except ValidationError as exc:
+            raise ValueError("url must be a valid http or https URL") from exc
+        # HttpUrl accepts single-label hosts such as https://test, which are
+        # not reachable destinations on the public internet.
+        if "." not in (parsed.host or ""):
+            raise ValueError("url must include a domain, for example example.com")
+        return str(parsed)
+
 
 @app.get("/healthz")
 def health():
@@ -16,11 +43,8 @@ def health():
 
 
 @app.post("/shorten")
-async def shorten(req: Request):
-    body = await req.json()
-    url = body.get("url")
-    if not url:
-        raise HTTPException(400, "url required")
+async def shorten(payload: ShortenRequest):
+    url = payload.url
     short = hashlib.sha256(url.encode()).hexdigest()[:8]
     put_mapping(short, url)
     base_url = os.environ.get("BASE_URL", "")

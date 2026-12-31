@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
 
-const DASHBOARD_URL = import.meta.env.VITE_DASHBOARD_URL || 'http://localhost:8081'
+const DASHBOARD_URL = import.meta.env.VITE_DASHBOARD_URL
 
 interface Summary {
   total_urls: number

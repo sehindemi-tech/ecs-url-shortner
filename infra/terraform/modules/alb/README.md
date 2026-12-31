@@ -63,5 +63,8 @@ No modules.
 | <a name="output_alb_arn"></a> [alb\_arn](#output\_alb\_arn) | ARN of the load balancer, for WAF association. |
 | <a name="output_alb_arn_suffix"></a> [alb\_arn\_suffix](#output\_alb\_arn\_suffix) | ARN suffix, the dimension value for CloudWatch ALB metrics. |
 | <a name="output_alb_dns_name"></a> [alb\_dns\_name](#output\_alb\_dns\_name) | DNS name of the load balancer, the Route 53 alias target. |
+| <a name="output_alb_target_group_arns"></a> [alb\_target\_group\_arns](#output\_alb\_target\_group\_arns) | ARNs of the target groups associated with the load balancer. |
 | <a name="output_alb_zone_id"></a> [alb\_zone\_id](#output\_alb\_zone\_id) | Hosted zone ID of the load balancer, for the Route 53 alias record. |
+| <a name="output_prod_listener_rule_arns"></a> [prod\_listener\_rule\_arns](#output\_prod\_listener\_rule\_arns) | ARNs of the listener rules associated with the load balancer. |
+| <a name="output_test_listener_rule_arns"></a> [test\_listener\_rule\_arns](#output\_test\_listener\_rule\_arns) | ARNs of the test listener rules associated with the load balancer. |
 <!-- END_TF_DOCS -->

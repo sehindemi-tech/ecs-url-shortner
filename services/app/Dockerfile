@@ -3,6 +3,10 @@ FROM node:lts-alpine AS frontend-builder
 
 WORKDIR /frontend
 
+ARG VITE_DASHBOARD_URL
+
+ENV VITE_DASHBOARD_URL=$VITE_DASHBOARD_URL
+
 COPY frontend/package*.json ./
 
 RUN npm ci --ignore-scripts
